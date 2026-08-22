@@ -32,7 +32,7 @@ npx --yes skills@latest add agent-grid/skills \
 Use a release tag when you want a readable version pin:
 
 ```sh
-npx --yes skills@latest add https://github.com/agent-grid/skills/tree/v1.0.0 \
+npx --yes skills@latest add https://github.com/agent-grid/skills/archive/refs/tags/v1.0.0.tar.gz \
   --skill ui-screenshot \
   --skill pr-screenshots
 ```
@@ -40,7 +40,7 @@ npx --yes skills@latest add https://github.com/agent-grid/skills/tree/v1.0.0 \
 Use a full commit SHA for a reproducible install:
 
 ```sh
-npx --yes skills@latest add https://github.com/agent-grid/skills/tree/<full-commit-sha> \
+npx --yes skills@latest add https://github.com/agent-grid/skills/archive/<full-commit-sha>.tar.gz \
   --skill ui-screenshot \
   --skill pr-screenshots
 ```
