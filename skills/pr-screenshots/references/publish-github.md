@@ -12,10 +12,11 @@ Branch-backed URLs can change if the branch is force-pushed. Prefer immutable co
 
 ## Bounded body update
 
-Generate screenshot content without a `## Screenshots` heading or marker comments, then run:
+Resolve the installed `pr-screenshots` skill directory from the active agent's skill metadata, then run the updater shipped inside it. For example:
 
 ```sh
-python3 skills/pr-screenshots/scripts/update_pr_body.py \
+PR_SCREENSHOTS_SKILL=/absolute/path/to/installed/pr-screenshots
+python3 "$PR_SCREENSHOTS_SKILL/scripts/update_pr_body.py" \
   --body current-pr-body.md \
   --screenshots screenshot-content.md \
   --output proposed-pr-body.md
@@ -31,7 +32,9 @@ The result uses these markers:
 <!-- pr-screenshots:end -->
 ```
 
-On the first run, the script replaces only the structurally bounded `## Screenshots` section, stopping before the next level-two heading or `<details>` block. Later runs replace only the marker-bounded region. It refuses malformed or duplicate markers and headings.
+On the first run, the script replaces only the structurally bounded `## Screenshots` section, stopping before the next flush-left level-two heading or flush-left `<details>` block. Indented H2 and `<details>` lines are literal content, not structural boundaries. Screenshot content must not contain a flush-left H2; intentional leading whitespace keeps a line literal.
+
+Later runs replace only the marker-bounded region. A valid legacy `agq-screenshots` pair is migrated once to the canonical markers while surrounding text stays byte-for-byte unchanged. The updater rejects malformed, duplicate, or mixed marker states instead of guessing.
 
 Inspect the body diff before mutation:
 

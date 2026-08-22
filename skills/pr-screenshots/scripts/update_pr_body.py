@@ -1,25 +1,26 @@
 #!/usr/bin/env python3
 
 import argparse
+import re
 from pathlib import Path
+from typing import Optional
 
 
 HEADING = "## Screenshots"
 BEGIN_MARKER = "<!-- pr-screenshots:begin -->"
 END_MARKER = "<!-- pr-screenshots:end -->"
+LEGACY_BEGIN_MARKER = "<!-- agq-screenshots:begin -->"
+LEGACY_END_MARKER = "<!-- agq-screenshots:end -->"
 
 
 def update_body(body: str, screenshot_content: str) -> str:
-    normalized_body = normalize_text(body)
     marker_block = render_marker_block(screenshot_content)
-    begin_count = normalized_body.count(BEGIN_MARKER)
-    end_count = normalized_body.count(END_MARKER)
+    marker_pair = find_marker_pair(body)
 
-    if begin_count or end_count:
-        validate_markers(normalized_body, begin_count, end_count)
-        return replace_marked_block(normalized_body, marker_block)
+    if marker_pair:
+        return replace_marked_block(body, marker_block, *marker_pair)
 
-    return replace_unmarked_section(normalized_body, marker_block)
+    return replace_unmarked_section(body, marker_block)
 
 
 def main() -> None:
@@ -41,31 +42,58 @@ def normalize_text(value: str) -> str:
 
 
 def render_marker_block(screenshot_content: str) -> str:
-    content = screenshot_content.strip()
+    content = screenshot_content.strip("\r\n")
+    marker_comments = (
+        BEGIN_MARKER,
+        END_MARKER,
+        LEGACY_BEGIN_MARKER,
+        LEGACY_END_MARKER,
+    )
+    contains_h2 = any(re.match(r"^##\s", line) for line in content.splitlines())
 
-    if HEADING in content or BEGIN_MARKER in content or END_MARKER in content:
-        raise ValueError("screenshot content must not contain the heading or marker comments")
+    if contains_h2 or any(marker in content for marker in marker_comments):
+        raise ValueError("screenshot content must not contain a flush-left H2 or marker comments")
 
     return f"{BEGIN_MARKER}\n{content}\n{END_MARKER}"
 
 
-def validate_markers(body: str, begin_count: int, end_count: int) -> None:
-    if begin_count != 1 or end_count != 1:
+def find_marker_pair(body: str) -> Optional[tuple[str, str]]:
+    canonical_counts = (body.count(BEGIN_MARKER), body.count(END_MARKER))
+    legacy_counts = (body.count(LEGACY_BEGIN_MARKER), body.count(LEGACY_END_MARKER))
+    has_canonical_marker = any(canonical_counts)
+    has_legacy_marker = any(legacy_counts)
+
+    if has_canonical_marker and has_legacy_marker:
+        raise ValueError("pull request body must not mix canonical and legacy screenshot markers")
+
+    if has_canonical_marker:
+        validate_marker_pair(body, BEGIN_MARKER, END_MARKER, canonical_counts)
+        return BEGIN_MARKER, END_MARKER
+
+    if has_legacy_marker:
+        validate_marker_pair(body, LEGACY_BEGIN_MARKER, LEGACY_END_MARKER, legacy_counts)
+        return LEGACY_BEGIN_MARKER, LEGACY_END_MARKER
+
+    return None
+
+
+def validate_marker_pair(body: str, begin_marker: str, end_marker: str, counts: tuple[int, int]) -> None:
+    if counts != (1, 1):
         raise ValueError("pull request body must contain exactly one complete screenshot marker pair")
 
-    if body.index(BEGIN_MARKER) > body.index(END_MARKER):
+    if body.index(begin_marker) > body.index(end_marker):
         raise ValueError("screenshot markers are out of order")
 
 
-def replace_marked_block(body: str, marker_block: str) -> str:
-    before, marked_and_after = body.split(BEGIN_MARKER, 1)
-    _, after = marked_and_after.split(END_MARKER, 1)
-    return normalize_text(before.rstrip() + "\n" + marker_block + after)
+def replace_marked_block(body: str, marker_block: str, begin_marker: str, end_marker: str) -> str:
+    begin_index = body.index(begin_marker)
+    end_index = body.index(end_marker, begin_index) + len(end_marker)
+    return body[:begin_index] + marker_block + body[end_index:]
 
 
 def replace_unmarked_section(body: str, marker_block: str) -> str:
     lines = body.splitlines()
-    heading_indexes = [index for index, line in enumerate(lines) if line.strip() == HEADING]
+    heading_indexes = [index for index, line in enumerate(lines) if line == HEADING]
 
     if len(heading_indexes) > 1:
         raise ValueError("pull request body contains more than one Screenshots heading")
@@ -83,9 +111,7 @@ def replace_unmarked_section(body: str, marker_block: str) -> str:
 
 def find_section_boundary(lines: list[str], start_index: int) -> int:
     for index in range(start_index, len(lines)):
-        stripped_line = lines[index].lstrip()
-
-        if stripped_line.startswith("## ") or stripped_line.startswith("<details"):
+        if lines[index].startswith("## ") or lines[index].startswith("<details"):
             return index
 
     return len(lines)
